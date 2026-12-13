@@ -128,6 +128,36 @@ func TestTransactions(t *testing.T) {
 	}
 }
 
+// TestParamsAfterApproval covers a bank that wants the approval for the dialog and sends its parameters only with the
+// approved answer, the library must read HKCAZ from there.
+func TestParamsAfterApproval(t *testing.T) {
+	report := `<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.08"><BkToCstmrAcctRpt><Rpt>
+<Ntry><Amt Ccy="EUR">7.9</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-11-14</Dt></BookgDt><AddtlNtryInf>Bestellung 35403629</AddtlNtryInf></Ntry>
+</Rpt></BkToCstmrAcctRpt></Document>`
+	account := Account{IBAN: "DE02120300000000202051", BIC: "GENODEM1GTL", Number: "202051", SubAccount: "", BankCode: "12345678"}
+	b := newBank(t,
+		[]segment{returns("HIRMS", code("3955", "Sicherheitsfreigabe erfolgt über anderen Kanal.")),
+			newSegment("HITAN", 7, element{text("4")}, element{}, element{text("AUFTRAG1")}, element{text("Bitte in SecureGo plus freigeben.")})},
+		with(bankParams("10"), returns("HIRMS", code("0020", "Der Auftrag wurde ausgeführt.")), newSegment("HITAN", 7, element{text("S")}, element{}, element{text("AUFTRAG1")})),
+		[]segment{returns("HIRMS", code("3076", "Keine starke Authentifizierung erforderlich.")),
+			newSegment("HICAZ", 1, accountElement(account), element{text("urn:iso:std:iso:20022:tech:xsd:camt.052.001.08")}, element{binary([]byte(report))})},
+		[]segment{returns("HIRMG", code("0100", "Dialog beendet."))},
+	)
+	c, _ := testClient(b)
+	c.State = State{SystemID: "SYSTEM1", TANMethod: "946", TANMedium: "Simons iPhone"}
+	transactions, err := c.Transactions(account, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(transactions) != 1 || transactions[0].Amount != 790 {
+		t.Errorf("got %+v", transactions)
+	}
+	if b.sent(2, "HKCAZ").field(1, 0) != "urn:iso:std:iso:20022:tech:xsd:camt.052.001.08" || b.sent(2, "HKTAN").field(1, 0) != "HKCAZ" {
+		t.Errorf("HKCAZ went as %+v", b.received[2])
+	}
+}
+
 // A wrong PIN must not be tried again, every attempt counts towards the lock of the access.
 func TestWrongPIN(t *testing.T) {
 	b := newBank(t, []segment{returns("HIRMG", code("9050", "Die Nachricht enthält Fehler.")), returns("HIRMS", code("9942", "PIN falsch."))})

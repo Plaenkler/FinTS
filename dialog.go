@@ -2,6 +2,7 @@ package fints
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -64,7 +65,13 @@ func (d *dialog) open(sync bool) (response, error) {
 	if d.function == oneStep {
 		return r, nil
 	}
-	return d.authorize(r)
+	approved, err := d.authorize(r)
+	if err != nil {
+		return response{}, err
+	}
+	// A bank that wants the approval for the dialog itself may send its parameters only with the approved answer.
+	d.params = readParams(response{segments: slices.Concat(r.segments, approved.segments), messages: slices.Concat(r.messages, approved.messages)})
+	return approved, nil
 }
 
 func (d *dialog) close() error {

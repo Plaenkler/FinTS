@@ -43,4 +43,4 @@ The library follows the FinTS 3.0 standard. Here is a list of institutions that 
 
 | Bank | Server | Accounts | Transactions | Approval in the TAN app |
 | --- | --- | --- | --- | --- |
-| Volksbank in Ostwestfalen eG | Atruvia | Yes | Yes | Not yet requested |
+| Volksbank in Ostwestfalen eG | Atruvia | Yes | Yes | Yes |
